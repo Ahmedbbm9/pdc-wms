@@ -96,6 +96,71 @@
           } catch (e) { console.error('Save reqs error:', e); }
         };
 
+        // Chunked Cloud Sync for large System Export (export.csv)
+        const sysMetaRef = doc(db, 'artifacts', appId, 'public', 'data', 'wms_sys_meta', 'latest');
+        const sysChunksCol = collection(db, 'artifacts', appId, 'public', 'data', 'wms_sys_chunks');
+        let lastLoadedSysTs = Number(localStorage.getItem('pdc_wms_sys_ts_v1') || 0);
+
+        onSnapshot(sysMetaRef, async (snap) => {
+          if (!snap.exists()) return;
+          const meta = snap.data();
+          const remoteTs = meta.updatedAt || 0;
+          const totalChunks = meta.totalChunks || 0;
+          if (!totalChunks) return;
+          if (remoteTs <= lastLoadedSysTs && typeof window.__getWmsSysSize === 'function' && window.__getWmsSysSize() > 0) return;
+
+          if (badge) badge.textContent = 'جاري تحميل السيستم...';
+          try {
+            const { getDoc } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+            const combined = [];
+            for (let i = 0; i < totalChunks; i++) {
+              const cRef = doc(db, 'artifacts', appId, 'public', 'data', 'wms_sys_chunks', `chunk_${i}`);
+              const cSnap = await getDoc(cRef);
+              if (cSnap.exists() && Array.isArray(cSnap.data().entries)) {
+                combined.push(...cSnap.data().entries);
+              }
+            }
+            if (combined.length && typeof window.__applyWmsSysEntries === 'function') {
+              lastLoadedSysTs = remoteTs;
+              localStorage.setItem('pdc_wms_sys_ts_v1', String(remoteTs));
+              window.__applyWmsSysEntries(combined);
+            }
+          } catch (err) {
+            console.error('Load sys chunks error:', err);
+          } finally {
+            if (badge) {
+              badge.textContent = 'متصل سحابياً ✅';
+              badge.className = 'text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
+            }
+          }
+        }, (err) => console.error('WMS sys meta sync error:', err));
+
+        window.__saveWmsSysEntries = async (entriesArr) => {
+          if (!authUser || !db) return;
+          const chunkSize = 1500;
+          const totalChunks = Math.ceil(entriesArr.length / chunkSize);
+          const nowTs = Date.now();
+          try {
+            if (badge) badge.textContent = `جاري رفع السيستم (0/${totalChunks})...`;
+            for (let i = 0; i < totalChunks; i++) {
+              const slice = entriesArr.slice(i * chunkSize, (i + 1) * chunkSize);
+              const cRef = doc(db, 'artifacts', appId, 'public', 'data', 'wms_sys_chunks', `chunk_${i}`);
+              await setDoc(cRef, { entries: slice, index: i, updatedAt: nowTs });
+              if (badge) badge.textContent = `جاري رفع السيستم (${i + 1}/${totalChunks})...`;
+            }
+            lastLoadedSysTs = nowTs;
+            localStorage.setItem('pdc_wms_sys_ts_v1', String(nowTs));
+            await setDoc(sysMetaRef, { totalChunks, totalCount: entriesArr.length, updatedAt: nowTs });
+            if (badge) {
+              badge.textContent = 'متصل سحابياً ✅';
+              badge.className = 'text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
+            }
+          } catch (e) {
+            console.error('Save sys chunks error:', e);
+            if (badge) badge.textContent = 'متصل سحابياً ✅';
+          }
+        };
+
         const scansCol = collection(db, 'artifacts', appId, 'public', 'data', 'wms_scans');
         onSnapshot(scansCol, (snap) => {
           const all = [];
@@ -714,6 +779,15 @@
       });
 
       // Cloud Sync Hooks
+      window.__getWmsSysSize = () => sysMap.size;
+      window.__applyWmsSysEntries = (entries) => {
+        if (!Array.isArray(entries)) return;
+        sysMap = new Map(entries);
+        saveSysToIDB();
+        updateCounters();
+        renderTransfersPivot();
+        showToast(`تم تحديث شيت السيستم سحابياً (${sysMap.size} شحنة)`, '☁️');
+      };
       window.__applyWmsRequests = (data) => {
         if (Array.isArray(data.redel)) redelMap = new Map(data.redel);
         if (Array.isArray(data.rts)) rtsMap = new Map(data.rts);
@@ -753,10 +827,13 @@
           }
           sysMap = map;
           saveSysToIDB();
+          if (typeof window.__saveWmsSysEntries === 'function') {
+            window.__saveWmsSysEntries(Array.from(sysMap.entries()));
+          }
           updateCounters();
           renderTransfersPivot();
           e.target.value = '';
-          showToast(`تم حفظ ${sysMap.size} شحنة سيستم (ثابت في المتصفح)`, '✅');
+          showToast(`تم حفظ ${sysMap.size} شحنة وجاري مزامنتها لجميع الموظفين`, '☁️');
         });
       });
 
