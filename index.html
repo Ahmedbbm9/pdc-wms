@@ -1225,10 +1225,39 @@
             byBranch.get(other).push(s);
           });
           const rowsHtml = Array.from(byBranch.entries()).map(([br, arr]) => `
-            <div class="flex items-center justify-between py-2 border-b border-slate-100 text-xs font-bold">
-              <span class="text-slate-700">${br}</span>
-              <span class="px-2.5 py-0.5 rounded-full bg-pdc-teal-light text-pdc-teal-dark font-black tabular-nums">${arr.length}</span>
-            </div>
+            <details class="group border-b border-slate-100 last:border-b-0">
+              <summary class="flex items-center justify-between py-2.5 px-2 cursor-pointer hover:bg-slate-50 rounded-lg text-xs font-bold list-none select-none">
+                <span class="text-slate-800 flex items-center gap-1.5">
+                  <span class="text-[10px] text-slate-400 group-open:rotate-90 transition-transform inline-block">◀</span>
+                  ${br}
+                </span>
+                <span class="px-2.5 py-0.5 rounded-full bg-pdc-teal-light text-pdc-teal-dark font-black tabular-nums">${arr.length}</span>
+              </summary>
+              <div class="mt-1 mb-2.5 mr-2 bg-slate-50 rounded-xl border border-slate-200 overflow-hidden">
+                <div class="overflow-x-auto max-h-56 overflow-y-auto">
+                  <table class="w-full text-right text-[11px] border-collapse">
+                    <thead class="bg-slate-100 text-slate-600 font-extrabold border-b border-slate-200 sticky top-0">
+                      <tr>
+                        <th class="px-2 py-1.5">AWB</th>
+                        <th class="px-2 py-1.5">آخر أبديت</th>
+                        <th class="px-2 py-1.5">العمر</th>
+                        <th class="px-2 py-1.5">العميل</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200/70 font-semibold">
+                      ${arr.map(item => `
+                        <tr class="hover:bg-white">
+                          <td class="px-2 py-1.5 font-black text-slate-900 tabular-nums whitespace-nowrap" dir="ltr">${item.awb}</td>
+                          <td class="px-2 py-1.5 text-slate-600 tabular-nums whitespace-nowrap" dir="ltr">${item.lastChange || '-'}</td>
+                          <td class="px-2 py-1.5 font-bold ${calcAgeDays(item.lastChange) >= 2 ? 'text-red-600' : 'text-slate-700'} tabular-nums whitespace-nowrap">${item.lastChange ? calcAgeDays(item.lastChange) + ' يوم' : '-'}</td>
+                          <td class="px-2 py-1.5 text-slate-600 truncate max-w-[110px]">${item.shipperName || '-'}</td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </details>
           `).join('') || `<div class="text-xs text-slate-400 font-bold py-4 text-center">لا توجد تحويلات معلقة</div>`;
 
           return `
@@ -1237,7 +1266,7 @@
                 <h3 class="text-sm font-black text-slate-900">🏭 ${wh}</h3>
                 <span class="px-2.5 py-0.5 rounded-full bg-slate-900 text-pdc-amber text-xs font-black tabular-nums">${whItems.length}</span>
               </div>
-              <div class="max-h-72 overflow-y-auto">${rowsHtml}</div>
+              <div class="max-h-96 overflow-y-auto">${rowsHtml}</div>
             </div>
           `;
         }).join('');
