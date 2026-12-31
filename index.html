@@ -137,7 +137,7 @@
 
         window.__saveWmsSysEntries = async (entriesArr) => {
           if (!authUser || !db) return;
-          const chunkSize = 1500;
+          const chunkSize = 400;
           const totalChunks = Math.ceil(entriesArr.length / chunkSize);
           const nowTs = Date.now();
           try {
@@ -155,9 +155,18 @@
               badge.textContent = 'متصل سحابياً ✅';
               badge.className = 'text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
             }
+            if (typeof window.__wmsToast === 'function') {
+              window.__wmsToast(`تمت مزامنة ${entriesArr.length} شحنة سحابياً لجميع الأجهزة ✅`, '☁️');
+            }
           } catch (e) {
             console.error('Save sys chunks error:', e);
-            if (badge) badge.textContent = 'متصل سحابياً ✅';
+            if (badge) {
+              badge.textContent = 'فشل رفع السيستم ❌';
+              badge.className = 'text-[10px] font-black px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-400/40';
+            }
+            if (typeof window.__wmsToast === 'function') {
+              window.__wmsToast('خطأ في المزامنة السحابية للسيستم، تأكد من الإنترنت', '❌');
+            }
           }
         };
 
@@ -789,6 +798,7 @@
       });
 
       // Cloud Sync Hooks
+      window.__wmsToast = showToast;
       window.__getWmsSysSize = () => sysMap.size;
       window.__applyWmsSysEntries = (entries) => {
         if (!Array.isArray(entries)) return;
