@@ -40,7 +40,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, setDoc, onSnapshot, collection, addDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getFirestore, doc, setDoc, onSnapshot, collection, addDoc, getDocs, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     const appId = typeof __app_id !== 'undefined' ? __app_id : 'pdc-smart-sort';
     let db = null;
@@ -174,6 +174,16 @@
           try {
             await addDoc(scansCol, { ...record, ts: Date.now() });
           } catch (e) { console.error('Push scan error:', e); }
+        };
+
+        window.__clearCloudScans = async () => {
+          if (!authUser || !db) return;
+          try {
+            const snap = await getDocs(scansCol);
+            const promises = [];
+            snap.forEach((d) => promises.push(deleteDoc(d.ref)));
+            await Promise.all(promises);
+          } catch (e) { console.error('Clear cloud scans error:', e); }
         };
       } catch (e) {
         console.error('WMS Cloud init error:', e);
@@ -1067,7 +1077,7 @@
             <td class="px-3 py-2">${r.shipperName} <span class="text-slate-400">(${r.data2})</span></td>
             <td class="px-3 py-2 tabular-nums">${r.ageDays}</td>
             <td class="px-3 py-2 tabular-nums whitespace-nowrap text-slate-600" dir="ltr">${r.lastChange || '-'}</td>
-            <td class="px-3 py-2 text-slate-600">${r.comment || '-'}</td>
+            <td class="px-3 py-2 text-slate-600">${r.comment || r.note || '-'}</td>
           </tr>
         `).join('');
       }
@@ -1077,20 +1087,43 @@
           $('holdTableBody').innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400 font-bold">لا توجد شحنات في الجرد بعد.</td></tr>`;
           return;
         }
-        $('holdTableBody').innerHTML = holdList.slice(0, 200).map(r => `
-          <tr class="${r.isNotForThisWh ? 'bg-red-50/60' : 'hover:bg-slate-50'}">
-            <td class="px-3 py-2 font-black">${r.shelf}</td>
+        $('holdTableBody').innerHTML = holdList.slice(0, 150).map(r => `
+          <tr class="${r.isNotForThisWh ? 'bg-red-50/70' : 'hover:bg-slate-50'}">
+            <td class="px-3 py-2 font-black text-slate-700">${r.shelf}</td>
             <td class="px-3 py-2 font-black tabular-nums" dir="ltr">${r.awb}</td>
-            <td class="px-3 py-2 font-bold">${r.label}</td>
-            <td class="px-3 py-2">${r.status}</td>
-            <td class="px-3 py-2 text-[11px]">${r.fromBranch} ← ${r.toBranch}</td>
-            <td class="px-3 py-2 tabular-nums" dir="ltr">${r.lastChange}</td>
-            <td class="px-3 py-2 text-red-700 font-bold">${r.note || '-'}</td>
+            <td class="px-3 py-2 whitespace-nowrap font-bold">${r.label}</td>
+            <td class="px-3 py-2 font-bold text-slate-800 whitespace-nowrap">${r.status || '-'}</td>
+            <td class="px-3 py-2 text-[11px] whitespace-nowrap">${r.fromBranch || '-'} ← ${r.toBranch || '-'}</td>
+            <td class="px-3 py-2 tabular-nums whitespace-nowrap text-slate-600" dir="ltr">${r.lastChange || '-'}</td>
+            <td class="px-3 py-2 text-slate-600">${r.note || r.comment || '-'}</td>
           </tr>
         `).join('');
       }
 
-      $('clearSessionBtn').addEventListener('click', () => { sessionLogs = []; saveState(); updateCounters(); renderSessionTable(); showToast('تم تصفير سجل اليوم', '🗑️'); });
+      $('clearSessionBtn').addEventListener('click', async () => {
+        if (scanViewMode === 'all') {
+          if (!isWmsAdmin) {
+            showToast('تصفير السجل التجميعي للمشرف فقط 🔒', '⚠️');
+            return;
+          }
+          sessionLogs = [];
+          cloudAllScans = [];
+          saveState();
+          if (typeof window.__clearCloudScans === 'function') {
+            showToast('جاري تصفير السجل التجميعي سحابياً...', '⏳');
+            await window.__clearCloudScans();
+          }
+          updateCounters();
+          renderSessionTable();
+          showToast('تم تصفير السجل التجميعي بالكامل ✅', '🗑️');
+        } else {
+          sessionLogs = [];
+          saveState();
+          updateCounters();
+          renderSessionTable();
+          showToast('تم تصفير سجل اليوم (شغلك فقط)', '🗑️');
+        }
+      });
       $('clearHoldBtn').addEventListener('click', () => { holdList = []; saveState(); updateCounters(); renderHoldTable(); showToast('تم مسح الجرد', '🗑️'); });
 
       // Printing Labels
